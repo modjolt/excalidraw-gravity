@@ -1,0 +1,16 @@
+{
+  "note": "Selected by the author for this page. A selection is not an approval: publishing needs the person's own approval of the exact plan, in their own terminal.",
+  "approved": [
+    {
+      "file": "evidence/gravity.gif",
+      "alt": "An Excalidraw architecture diagram with gravity on: erasing one arrow drops payments, which pulls the services tied to it; then a tower of boxes topples when its small red block is erased, and undo pu",
+      "approved": true,
+      "size": 3731690,
+      "sha256": "ff22c52a2f0f6844e2470136f085e9ce8e44dbf2308786551f4dc20a8d2d5cae",
+      "record": {
+        "content": "9e33738667d90ddcc9d0f8c541ccd851c5c046c5aa8f9ea47c87d79e2518066a",
+        "date": "2026-12-16"
+      }
+    }
+  ]
+}

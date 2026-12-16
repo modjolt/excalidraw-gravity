@@ -1,0 +1,111 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "gravity",
+  "title": "I want Excalidraw drawings to obey gravity: shapes fall and stack, arrows…",
+  "app": "excalidraw/excalidraw",
+  "upstream": "https://github.com/excalidraw/excalidraw",
+  "base": {
+    "ref": "v0.18.1",
+    "sha": "a2ec2889babf7d2295469c6d90ebe77fae57df84"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "shapes-fall",
+      "run": "node \"$APEX_CHECKS/gravity.mjs\" falls",
+      "timeout": 300
+    },
+    {
+      "name": "drawing-unchanged",
+      "run": "node \"$APEX_CHECKS/gravity.mjs\" still",
+      "timeout": 300
+    }
+  ],
+  "files": [
+    "packages/excalidraw/actions/actionHistory.tsx",
+    "packages/excalidraw/actions/actionToggleGravity.tsx",
+    "packages/excalidraw/actions/index.ts",
+    "packages/excalidraw/actions/shortcuts.ts",
+    "packages/excalidraw/actions/types.ts",
+    "packages/excalidraw/appState.ts",
+    "packages/excalidraw/components/App.tsx",
+    "packages/excalidraw/components/CommandPalette/CommandPalette.tsx",
+    "packages/excalidraw/components/icons.tsx",
+    "packages/excalidraw/gravity/index.ts",
+    "packages/excalidraw/gravity/physics.ts",
+    "packages/excalidraw/keys.ts",
+    "packages/excalidraw/locales/en.json",
+    "packages/excalidraw/types.ts"
+  ],
+  "guards": [
+    "drawing-unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "shapes-fall"
+    ],
+    "guards": [
+      "drawing-unchanged"
+    ],
+    "on": {
+      "version": "v0.18.1",
+      "commit": "a2ec2889babf7d2295469c6d90ebe77fae57df84",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "node": "22.22.1",
+      "date": "2026-12-16"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "v0.18.1",
+      "commit": "a2ec2889babf7d2295469c6d90ebe77fae57df84",
+      "content": "9e33738667d90ddcc9d0f8c541ccd851c5c046c5aa8f9ea47c87d79e2518066a",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "shapes-fall",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "drawing-unchanged",
+          "role": "guard",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-16",
+      "exact": true
+    },
+    "appTests": "run by the author with this mod (`modjolt test`): cannot compare: the test command fails on the untouched version without any recognisable test failure"
+  },
+  "setup": {
+    "install": "corepack yarn install --frozen-lockfile",
+    "test": "npm test",
+    "hints": [
+      "package.json has a build script (yarn --cwd ./excalidraw-app build). If the app must be built before it runs: modjolt config build \"npm run build\""
+    ],
+    "run": "cd {copy} && corepack yarn start",
+    "build": "cd excalidraw-app && VITE_APP_DISABLE_SENTRY=true VITE_APP_DISABLE_PREVENT_UNLOAD=true ../node_modules/.bin/vite build --outDir \"$MODJOLT_BUILD/app\" --emptyOutDir"
+  },
+  "hash": "9e33738667d90ddcc9d0f8c541ccd851c5c046c5aa8f9ea47c87d79e2518066a",
+  "listing": {
+    "description": "I want Excalidraw drawings to obey gravity: shapes fall and stack, arrows…, for excalidraw/excalidraw v0.18.1. Community mod. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "excalidraw-mod",
+      "excalidraw",
+      "typescript"
+    ]
+  }
+}

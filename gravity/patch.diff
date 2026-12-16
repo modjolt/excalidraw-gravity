@@ -1,0 +1,1480 @@
+diff --git a/packages/excalidraw/actions/actionHistory.tsx b/packages/excalidraw/actions/actionHistory.tsx
+index 299a09f3d3c39706e8bbcf2d4cc2d5ed164560a7..047402ba163ee5b4b18383313d8e6074bf9b2b5b 100644
+--- a/packages/excalidraw/actions/actionHistory.tsx
++++ b/packages/excalidraw/actions/actionHistory.tsx
+@@ -27,6 +27,7 @@ const executeHistoryAction = (
+     !appState.selectionElement &&
+     !app.flowChartCreator.isCreatingChart
+   ) {
++    app.gravity.flush();
+     const result = updater();
+ 
+     if (!result) {
+@@ -37,7 +38,10 @@ const executeHistoryAction = (
+     const nextElements = Array.from(nextElementsMap.values());
+ 
+     return {
+-      appState: nextAppState,
++      // going back in time and falling do not mix
++      appState: appState.gravityEnabled
++        ? { ...nextAppState, gravityEnabled: false }
++        : nextAppState,
+       elements: nextElements,
+       captureUpdate: CaptureUpdateAction.NEVER,
+     };
+diff --git a/packages/excalidraw/actions/actionToggleGravity.tsx b/packages/excalidraw/actions/actionToggleGravity.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..83ad0b99d5d05cf8078595c8969292c494c25c3a
+--- /dev/null
++++ b/packages/excalidraw/actions/actionToggleGravity.tsx
+@@ -0,0 +1,39 @@
++import { gravityIcon } from "../components/icons";
++import { t } from "../i18n";
++import { CODES, KEYS } from "../keys";
++import { CaptureUpdateAction } from "../store";
++import { register } from "./register";
++
++export const actionToggleGravity = register({
++  name: "gravity",
++  label: "labels.gravity",
++  icon: gravityIcon,
++  keywords: ["physics", "fall", "drop", "rope", "weight"],
++  viewMode: false,
++  trackEvent: {
++    category: "canvas",
++    predicate: (appState) => !appState.gravityEnabled,
++  },
++  perform(elements, appState) {
++    const gravityEnabled = !appState.gravityEnabled;
++    return {
++      appState: {
++        ...appState,
++        gravityEnabled,
++        toast: gravityEnabled
++          ? { message: t("labels.gravityHint"), duration: 6000 }
++          : null,
++      },
++      // whatever was pending becomes its own step, so one undo brings the drawing back
++      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
++    };
++  },
++  checked: (appState) => !!appState.gravityEnabled,
++  predicate: (elements, appState, appProps) =>
++    !appState.viewModeEnabled && !appProps.isCollaborating,
++  keyTest: (event) =>
++    !event[KEYS.CTRL_OR_CMD] &&
++    !event.shiftKey &&
++    event.altKey &&
++    event.code === CODES.G,
++});
+diff --git a/packages/excalidraw/actions/index.ts b/packages/excalidraw/actions/index.ts
+index a556bfbeaf5b98002ef0dd3f3ce56eac35965d8d..d2837bfe1a6f6b52209e64c2a4f8acae3d500059 100644
+--- a/packages/excalidraw/actions/index.ts
++++ b/packages/excalidraw/actions/index.ts
+@@ -79,6 +79,7 @@ export {
+ 
+ export { actionToggleGridMode } from "./actionToggleGridMode";
+ export { actionToggleZenMode } from "./actionToggleZenMode";
++export { actionToggleGravity } from "./actionToggleGravity";
+ export { actionToggleObjectsSnapMode } from "./actionToggleObjectsSnapMode";
+ 
+ export { actionToggleStats } from "./actionToggleStats";
+diff --git a/packages/excalidraw/actions/shortcuts.ts b/packages/excalidraw/actions/shortcuts.ts
+index 451609dff5e332b0ac41523e38662ba3c32f722a..1023aa6a7d811b642ad7af97a393f10d9415c0a6 100644
+--- a/packages/excalidraw/actions/shortcuts.ts
++++ b/packages/excalidraw/actions/shortcuts.ts
+@@ -28,6 +28,7 @@ export type ShortcutName =
+       | "gridMode"
+       | "zenMode"
+       | "objectsSnapMode"
++      | "gravity"
+       | "stats"
+       | "addToLibrary"
+       | "viewMode"
+@@ -93,6 +94,7 @@ const shortcutMap: Record<ShortcutName, string[]> = {
+   gridMode: [getShortcutKey("CtrlOrCmd+'")],
+   zenMode: [getShortcutKey("Alt+Z")],
+   objectsSnapMode: [getShortcutKey("Alt+S")],
++  gravity: [getShortcutKey("Alt+G")],
+   stats: [getShortcutKey("Alt+/")],
+   addToLibrary: [],
+   flipHorizontal: [getShortcutKey("Shift+H")],
+diff --git a/packages/excalidraw/actions/types.ts b/packages/excalidraw/actions/types.ts
+index 71ac9f4ab48cf7832d09f268965d1f0a4f10a4d7..239720181b09e4a2a765dbde68532c769ae42aaa 100644
+--- a/packages/excalidraw/actions/types.ts
++++ b/packages/excalidraw/actions/types.ts
+@@ -57,6 +57,7 @@ export type ActionName =
+   | "gridMode"
+   | "zenMode"
+   | "objectsSnapMode"
++  | "gravity"
+   | "stats"
+   | "changeStrokeColor"
+   | "changeBackgroundColor"
+diff --git a/packages/excalidraw/appState.ts b/packages/excalidraw/appState.ts
+index 644949e7c8d69385dc1c0f1dc31982752756a790..73be77bb8df4c4753f579b3865156c17e640d7a0 100644
+--- a/packages/excalidraw/appState.ts
++++ b/packages/excalidraw/appState.ts
+@@ -239,6 +239,7 @@ const APP_STATE_STORAGE_CONF = (<
+   snapLines: { browser: false, export: false, server: false },
+   originSnapOffset: { browser: false, export: false, server: false },
+   objectsSnapModeEnabled: { browser: true, export: false, server: false },
++  gravityEnabled: { browser: false, export: false, server: false },
+   userToFollow: { browser: false, export: false, server: false },
+   followedBy: { browser: false, export: false, server: false },
+   isCropping: { browser: false, export: false, server: false },
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index cf2ef3ca633e8153af7c450d4a7a9bc2ed1016d9..a0351f8b88a55888044b196bc6d97dac02cfc59a 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -26,6 +26,7 @@ import {
+   actionSendBackward,
+   actionSendToBack,
+   actionToggleGridMode,
++  actionToggleGravity,
+   actionToggleStats,
+   actionToggleZenMode,
+   actionUnbindText,
+@@ -202,6 +203,7 @@ import {
+   selectGroupsForSelectedElements,
+ } from "../groups";
+ import { History } from "../history";
++import { Gravity } from "../gravity";
+ import { defaultLang, getLanguage, languages, setLanguage, t } from "../i18n";
+ import {
+   CODES,
+@@ -581,6 +583,7 @@ class App extends React.Component<AppProps, AppState> {
+   public id: string;
+   private store: Store;
+   private history: History;
++  public gravity: Gravity;
+   public excalidrawContainerValue: {
+     container: HTMLDivElement | null;
+     id: string;
+@@ -713,6 +716,7 @@ class App extends React.Component<AppProps, AppState> {
+ 
+     this.store = new Store();
+     this.history = new History();
++    this.gravity = new Gravity(this, this.store);
+ 
+     if (excalidrawAPI) {
+       const api: ExcalidrawImperativeAPI = {
+@@ -2517,6 +2521,7 @@ class App extends React.Component<AppProps, AppState> {
+   }
+ 
+   public componentWillUnmount() {
++    this.gravity.stop();
+     (window as any).launchQueue?.setConsumer(() => {});
+     this.renderer.destroy();
+     this.scene.destroy();
+@@ -2873,6 +2878,8 @@ class App extends React.Component<AppProps, AppState> {
+       );
+     }
+ 
++    this.gravity.update();
++
+     this.store.commit(elementsMap, this.state);
+ 
+     // Do not notify consumers if we're still loading the scene. Among other
+@@ -10859,6 +10866,7 @@ class App extends React.Component<AppProps, AppState> {
+         CONTEXT_MENU_SEPARATOR,
+         actionToggleGridMode,
+         actionToggleObjectsSnapMode,
++        actionToggleGravity,
+         actionToggleZenMode,
+         actionToggleViewMode,
+         actionToggleStats,
+diff --git a/packages/excalidraw/components/CommandPalette/CommandPalette.tsx b/packages/excalidraw/components/CommandPalette/CommandPalette.tsx
+index cc3c782c4f5d4fb87668e1cbd85736fdbc80e115..43b61cb1cc77bf1844ce6e2cab49a8caf099043d 100644
+--- a/packages/excalidraw/components/CommandPalette/CommandPalette.tsx
++++ b/packages/excalidraw/components/CommandPalette/CommandPalette.tsx
+@@ -321,6 +321,7 @@ function CommandPaletteInner({
+         actionManager.actions.viewMode,
+         actionManager.actions.gridMode,
+         actionManager.actions.objectsSnapMode,
++        actionManager.actions.gravity,
+         actionManager.actions.toggleShortcuts,
+         actionManager.actions.selectAll,
+         actionManager.actions.toggleElementLock,
+diff --git a/packages/excalidraw/components/icons.tsx b/packages/excalidraw/components/icons.tsx
+index 073d7a9f7fc1e85d328a319105d6e0e250afd7b4..5552bfb50f48d5cd2cbd95324c1168df56596418 100644
+--- a/packages/excalidraw/components/icons.tsx
++++ b/packages/excalidraw/components/icons.tsx
+@@ -2173,6 +2173,16 @@ export const roundArrowIcon = createIcon(
+   tablerIconProps,
+ );
+ 
++export const gravityIcon = createIcon(
++  <g strokeWidth="1.5">
++    <path stroke="none" d="M0 0h24v24H0z" fill="none" />
++    <path d="M4 20h16" />
++    <path d="M12 3v12" />
++    <path d="M8 11l4 4l4 -4" />
++  </g>,
++  tablerIconProps,
++);
++
+ export const collapseDownIcon = createIcon(
+   <g>
+     <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+diff --git a/packages/excalidraw/gravity/index.ts b/packages/excalidraw/gravity/index.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ee04b40e9abce2cb4f064339ad893a6e8869d03d
+--- /dev/null
++++ b/packages/excalidraw/gravity/index.ts
+@@ -0,0 +1,702 @@
++import { pointFrom } from "@excalidraw/math";
++import type { LocalPoint, Radians } from "@excalidraw/math";
++import { ROUNDNESS } from "../constants";
++import { bindLinearElement, updateBoundElements } from "../element/binding";
++import { getElementAbsoluteCoords } from "../element/bounds";
++import { LinearElementEditor } from "../element/linearElementEditor";
++import { mutateElement } from "../element/mutateElement";
++import { getBoundTextElement } from "../element/textElement";
++import {
++  isArrowElement,
++  isBindableElement,
++  isElbowArrow,
++  isFrameLikeElement,
++  isFreeDrawElement,
++  isLinearElement,
++} from "../element/typeChecks";
++import type {
++  ExcalidrawArrowElement,
++  ExcalidrawElement,
++  ExcalidrawFreeDrawElement,
++  ExcalidrawLinearElement,
++  ExcalidrawTextElement,
++  NonDeletedExcalidrawElement,
++} from "../element/types";
++import type Scene from "../scene/Scene";
++import type { Store } from "../store";
++import type { AppState } from "../types";
++import { World, createBody, pointOf } from "./physics";
++import type { Body, Rope, Vec } from "./physics";
++
++type Host = {
++  scene: Scene;
++  state: AppState;
++  props: { isCollaborating?: boolean };
++};
++
++/** an element that moves with a body, and where we last put it */
++type Member = {
++  id: string;
++  /** its centre, relative to the body */
++  offset: Vec;
++  /** its x/y, relative to its centre */
++  corner: Vec;
++  angle: number;
++  last: Vec;
++  lastAngle: number;
++};
++
++/** what falls as one piece: a shape with its text, or a whole group */
++type Piece = {
++  signature: string;
++  bodies: Body[];
++  members: Member[];
++};
++
++/** an arrow that connects shapes, acting as a rope */
++type Tie = {
++  signature: string;
++  rope: Rope;
++  points: ExcalidrawLinearElement["points"];
++  roundness: ExcalidrawLinearElement["roundness"];
++  tails: Body[];
++  /** the arrow as we last left it */
++  version: number;
++};
++
++const spin = ([x, y]: Vec, angle: number): Vec => [
++  x * Math.cos(angle) - y * Math.sin(angle),
++  x * Math.sin(angle) + y * Math.cos(angle),
++];
++
++const normalize = (angle: number) => {
++  const turn = Math.PI * 2;
++  return (((angle % turn) + turn) % turn) as Radians;
++};
++
++const isPath = (
++  element: ExcalidrawElement,
++): element is ExcalidrawLinearElement | ExcalidrawFreeDrawElement =>
++  isLinearElement(element) || isFreeDrawElement(element);
++
++/** drops points that are closer than `tolerance` to the line they sit on */
++const simplify = (points: Vec[], tolerance: number): Vec[] => {
++  if (points.length < 3) {
++    return points;
++  }
++  const [a, b] = [points[0], points[points.length - 1]];
++  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
++  let worst = 0;
++  let index = 0;
++  points.forEach(([x, y], i) => {
++    const distance =
++      length < 1e-6
++        ? Math.hypot(x - a[0], y - a[1])
++        : Math.abs((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) /
++          length;
++    if (distance > worst) {
++      worst = distance;
++      index = i;
++    }
++  });
++  return worst <= tolerance
++    ? [a, b]
++    : [
++        ...simplify(points.slice(0, index + 1), tolerance).slice(0, -1),
++        ...simplify(points.slice(index), tolerance),
++      ];
++};
++
++/** the points of a rounded line lie on a curve: follow it */
++const smooth = (points: Vec[]): Vec[] =>
++  points.flatMap((p1, i) => {
++    const p2 = points[i + 1];
++    if (!p2) {
++      return [p1];
++    }
++    const p0 = points[i - 1] || p1;
++    const p3 = points[i + 2] || p2;
++    return [0, 1, 2, 3, 4, 5, 6, 7].map((step): Vec => {
++      const t = step / 8;
++      const at = (k: 0 | 1) =>
++        0.5 *
++        (2 * p1[k] +
++          (p2[k] - p0[k]) * t +
++          (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t +
++          (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t);
++      return [at(0), at(1)];
++    });
++  });
++
++/**
++ * Makes the drawing obey gravity while it is switched on.
++ *
++ * Every shape is a solid body. Arrows bound to shapes are ropes. Locked elements never
++ * move, so they work as shelves, ramps and hooks. The drawing itself is ordinary: the
++ * result is saved, exported and undone like any other edit.
++ */
++export class Gravity {
++  private world = new World();
++  private pieces = new Map<string, Piece>();
++  private ties = new Map<string, Tie>();
++  private owner = new Map<string, Piece>();
++  private frame: number | null = null;
++  private time = 0;
++  private moved = false;
++
++  constructor(private readonly host: Host, private readonly store: Store) {}
++
++  get running() {
++    return this.frame !== null;
++  }
++
++  /** called after every render of the editor */
++  update() {
++    const { state, props } = this.host;
++    const wanted =
++      !!state.gravityEnabled &&
++      !state.viewModeEnabled &&
++      !props.isCollaborating;
++    if (wanted && !this.running) {
++      this.start();
++    } else if (!wanted && this.running) {
++      this.settle();
++      this.stop();
++      // the increment is captured by the editor's next commit
++      this.host.scene.triggerUpdate();
++    }
++  }
++
++  private start() {
++    this.world = new World();
++    this.pieces.clear();
++    this.ties.clear();
++    const { width, height, scrollX, scrollY, zoom } = this.host.state;
++    const bounds = {
++      left: -scrollX,
++      right: width / zoom.value - scrollX,
++      bottom: height / zoom.value - scrollY,
++    };
++    // the floor is the bottom of the window, unless the drawing goes further
++    for (const element of this.host.scene.getNonDeletedElements()) {
++      const [x1, , x2, y2] = getElementAbsoluteCoords(element, this.elements);
++      bounds.left = Math.min(bounds.left, x1);
++      bounds.right = Math.max(bounds.right, x2);
++      bounds.bottom = Math.max(bounds.bottom, y2);
++    }
++    this.world.bounds = bounds;
++    this.time = performance.now();
++    this.frame = requestAnimationFrame(this.tick);
++  }
++
++  stop() {
++    if (this.frame !== null) {
++      cancelAnimationFrame(this.frame);
++    }
++    this.frame = null;
++  }
++
++  /** makes what moved since the last time one undoable step */
++  settle() {
++    if (!this.moved) {
++      return;
++    }
++    this.moved = false;
++    // arrows remember where they touch a shape: refresh it, the shape may have turned
++    for (const id of this.ties.keys()) {
++      const arrow = this.elements.get(id);
++      if (!arrow || !isArrowElement(arrow) || isElbowArrow(arrow)) {
++        continue;
++      }
++      for (const end of ["start", "end"] as const) {
++        const target = this.elements.get(
++          (end === "start" ? arrow.startBinding : arrow.endBinding)
++            ?.elementId || "",
++        );
++        if (target && isBindableElement(target)) {
++          bindLinearElement(arrow, target, end, this.elements);
++        }
++      }
++    }
++    this.store.shouldCaptureIncrement();
++  }
++
++  /** for undo: what is still falling has to be in the history first */
++  flush() {
++    if (this.running && this.moved) {
++      this.settle();
++      this.store.commit(
++        this.host.scene.getElementsMapIncludingDeleted(),
++        this.host.state,
++      );
++    }
++  }
++
++  private get elements() {
++    return this.host.scene.getNonDeletedElementsMap();
++  }
++
++  private tick = (now: number) => {
++    this.frame = requestAnimationFrame(this.tick);
++    const seconds = Math.min(0.05, Math.max(0.001, (now - this.time) / 1000));
++    this.time = now;
++
++    const touched = this.readDrawing(seconds);
++    if (touched) {
++      this.world.wake();
++    }
++    if (this.world.asleep) {
++      if (this.moved && this.host.state.cursorButton !== "down") {
++        this.settle();
++        this.host.scene.triggerUpdate();
++      }
++      return;
++    }
++    this.world.advance(seconds);
++    if (this.writeDrawing()) {
++      this.moved = true;
++      this.host.scene.triggerUpdate();
++    }
++  };
++
++  // --- drawing -> world --------------------------------------------------------------
++
++  /** follows what the user does to the drawing; returns whether anything changed */
++  private readDrawing(seconds: number) {
++    const { state, scene } = this.host;
++    const pressed = state.cursorButton === "down";
++    const typing = state.editingTextElement as ExcalidrawTextElement | null;
++    const drawing = new Set(
++      [
++        state.newElement,
++        state.multiElement,
++        typing?.containerId ? null : typing,
++      ].map((element) => element?.id),
++    );
++    const grabbed = (id: string) =>
++      (pressed &&
++        state.activeTool.type === "selection" &&
++        state.selectedElementIds[id]) ||
++      typing?.containerId === id ||
++      state.resizingElement?.id === id ||
++      state.editingLinearElement?.elementId === id;
++
++    const groups = new Map<string, NonDeletedExcalidrawElement[]>();
++    const arrows: ExcalidrawArrowElement[] = [];
++    const inFrames: NonDeletedExcalidrawElement[] = [];
++    for (const element of scene.getNonDeletedElements()) {
++      const container =
++        "containerId" in element && element.containerId
++          ? this.elements.get(element.containerId)
++          : null;
++      if (drawing.has(element.id) || (container && isArrowElement(container))) {
++        continue;
++      }
++      if (element.frameId && this.elements.has(element.frameId)) {
++        // a frame and what is in it stay where they are
++        inFrames.push(element);
++        continue;
++      }
++      const group = element.groupIds[element.groupIds.length - 1];
++      if (
++        isArrowElement(element) &&
++        !group &&
++        (element.startBinding || element.endBinding || isElbowArrow(element))
++      ) {
++        arrows.push(element);
++        continue;
++      }
++      const key = group || container?.id || element.id;
++      groups.set(key, [...(groups.get(key) || []), element]);
++    }
++
++    let changed = false;
++    this.owner.clear();
++
++    for (const [key, piece] of this.pieces) {
++      if (!groups.has(key)) {
++        piece.bodies.forEach((body) => this.world.remove(body));
++        this.pieces.delete(key);
++        changed = true;
++      }
++    }
++
++    for (const [key, elements] of groups) {
++      const signature = elements
++        .map((e) => `${e.id}:${e.width}:${e.height}:${e.locked ? 1 : 0}`)
++        .join();
++      let piece = this.pieces.get(key);
++      if (!piece || piece.signature !== signature) {
++        piece?.bodies.forEach((body) => this.world.remove(body));
++        piece = this.createPiece(key, signature, elements);
++        this.pieces.set(key, piece);
++        changed = true;
++      }
++      elements.forEach((element) => this.owner.set(element.id, piece!));
++
++      const held = elements.some((element) => grabbed(element.id));
++      const pushed = this.follow(piece, seconds, held);
++      changed = changed || held || pushed;
++    }
++    for (const element of inFrames) {
++      const frame = this.owner.get(element.frameId!);
++      frame && this.owner.set(element.id, frame);
++    }
++
++    const alive = new Set(arrows.map((arrow) => arrow.id));
++    for (const id of this.ties.keys()) {
++      if (!alive.has(id)) {
++        this.untie(id);
++        changed = true;
++      }
++    }
++    for (const arrow of arrows) {
++      const start = this.owner.get(arrow.startBinding?.elementId || "");
++      const end = this.owner.get(arrow.endBinding?.elementId || "");
++      const tie = this.ties.get(arrow.id);
++      if (grabbed(arrow.id) && arrow.version !== tie?.version) {
++        // the user is moving the arrow itself: tie it again afterwards
++        this.untie(arrow.id);
++        changed = true;
++        continue;
++      }
++      if (!start && !end) {
++        this.untie(arrow.id);
++        continue;
++      }
++      if (isElbowArrow(arrow) && !(start && end)) {
++        continue;
++      }
++      const signature = [start, end].map((p) => p?.bodies[0]?.id).join();
++      if (
++        !tie ||
++        tie.signature !== signature ||
++        (start && tie.rope.a !== start.bodies[0]) ||
++        (end && tie.rope.b !== end.bodies[0])
++      ) {
++        this.untie(arrow.id);
++        this.tie(arrow, signature, start, end);
++        changed = true;
++      }
++    }
++    return changed;
++  }
++
++  /** the body goes where the user has put its elements */
++  private follow(piece: Piece, seconds: number, held: boolean) {
++    const [body] = piece.bodies;
++    if (!body) {
++      return false;
++    }
++    const before: Vec = [body.x, body.y];
++    let pushed = false;
++    for (const member of piece.members) {
++      const element = this.elements.get(member.id);
++      if (
++        !element ||
++        (Math.abs(element.x - member.last[0]) < 1e-6 &&
++          Math.abs(element.y - member.last[1]) < 1e-6 &&
++          Math.abs(element.angle - member.lastAngle) < 1e-6)
++      ) {
++        continue;
++      }
++      if (!pushed) {
++        pushed = true;
++        const angle = element.angle - member.angle;
++        const [ox, oy] = spin(member.offset, angle);
++        const x = element.x - member.corner[0] - ox;
++        const y = element.y - member.corner[1] - oy;
++        piece.bodies.forEach((other) => {
++          other.x += x - before[0];
++          other.y += y - before[1];
++          other.angle = angle;
++        });
++      }
++      member.last = [element.x, element.y];
++      member.lastAngle = element.angle;
++    }
++    if (held) {
++      // remember the speed of the hand, so a shape can be thrown
++      body.vx = body.vx * 0.6 + ((body.x - before[0]) / seconds) * 0.4;
++      body.vy = body.vy * 0.6 + ((body.y - before[1]) / seconds) * 0.4;
++      body.va = 0;
++    } else if (pushed) {
++      body.vx = body.vy = body.va = 0;
++    }
++    body.held = held;
++    return pushed;
++  }
++
++  private outline(element: ExcalidrawElement) {
++    const [x1, y1, x2, y2, cx, cy] = getElementAbsoluteCoords(
++      element,
++      this.elements,
++    );
++    const turn = (points: Vec[]) =>
++      points.map(([x, y]): Vec => {
++        const [dx, dy] = spin([x - cx, y - cy], element.angle);
++        return [cx + dx, cy + dy];
++      });
++    if (isPath(element)) {
++      const points = element.points.map(
++        ([x, y]): Vec => [element.x + x, element.y + y],
++      );
++      const curved =
++        !isFreeDrawElement(element) && element.roundness && points.length > 2;
++      return turn(simplify(curved ? smooth(points) : points, 1.5));
++    }
++    if (element.type === "diamond") {
++      return turn([
++        [cx, y1],
++        [x2, cy],
++        [cx, y2],
++        [x1, cy],
++      ]);
++    }
++    if (element.type === "ellipse") {
++      return turn(
++        Array.from({ length: 20 }, (_, i): Vec => {
++          const t = (i / 20) * Math.PI * 2;
++          return [
++            cx + ((x2 - x1) / 2) * Math.cos(t),
++            cy + ((y2 - y1) / 2) * Math.sin(t),
++          ];
++        }),
++      );
++    }
++    return turn([
++      [x1, y1],
++      [x2, y1],
++      [x2, y2],
++      [x1, y2],
++    ]);
++  }
++
++  private createPiece(
++    key: string,
++    signature: string,
++    elements: NonDeletedExcalidrawElement[],
++  ): Piece {
++    const pinned = elements.some((e) => e.locked || isFrameLikeElement(e));
++    const thick = (points: Vec[], radius: number) =>
++      points.flatMap(([x, y]): Vec[] => [
++        [x - radius, y],
++        [x, y - radius],
++        [x + radius, y],
++        [x, y + radius],
++      ]);
++    const bodies: Body[] = [];
++    const add = (points: Vec[]) => {
++      const id = bodies.length ? `${key}/${bodies.length}` : key;
++      const body = createBody(id, points, pinned);
++      if (body) {
++        bodies.push(body);
++        this.world.add(body);
++      }
++    };
++    if (pinned) {
++      // a locked line is a ramp, a bowl, a shelf: solid along the stroke, not across it
++      for (const element of elements) {
++        const outline = this.outline(element);
++        const radius = Math.max(2, element.strokeWidth);
++        if (!isPath(element)) {
++          add(outline);
++        } else if (outline.length < 2) {
++          add(thick(outline, radius));
++        } else {
++          outline
++            .slice(1)
++            .forEach((point, i) => add(thick([outline[i], point], radius)));
++        }
++      }
++    } else {
++      add(
++        elements.flatMap((element) =>
++          isPath(element)
++            ? thick(this.outline(element), Math.max(2, element.strokeWidth))
++            : this.outline(element),
++        ),
++      );
++    }
++
++    const [body] = bodies;
++    const members = elements.map((element): Member => {
++      const coords = getElementAbsoluteCoords(element, this.elements);
++      const [cx, cy] = [coords[4], coords[5]];
++      return {
++        id: element.id,
++        offset: body ? [cx - body.x, cy - body.y] : [0, 0],
++        corner: [element.x - cx, element.y - cy],
++        angle: element.angle,
++        last: [element.x, element.y],
++        lastAngle: element.angle,
++      };
++    });
++    return { signature, bodies, members };
++  }
++
++  private tie(
++    arrow: ExcalidrawArrowElement,
++    signature: string,
++    start: Piece | undefined,
++    end: Piece | undefined,
++  ) {
++    const points = LinearElementEditor.getPointsGlobalCoordinates(
++      arrow,
++      this.elements,
++    );
++    const tails: Body[] = [];
++    const attach = (piece: Piece | undefined, [x, y]: readonly number[]) => {
++      let body = piece?.bodies[0];
++      if (!body) {
++        // a loose end: give it a little weight so it swings
++        body = createBody(
++          `${arrow.id}/${tails.length}`,
++          [
++            [x - 6, y],
++            [x, y - 6],
++            [x + 6, y],
++            [x, y + 6],
++          ],
++          false,
++        )!;
++        tails.push(body);
++        this.world.add(body);
++      }
++      const local = spin([x - body.x, y - body.y], -body.angle);
++      return [body, local] as const;
++    };
++    const [first, last] = [points[0], points[points.length - 1]];
++    const [a, ra] = attach(start, first);
++    const [b, rb] = attach(end, last);
++    const rope: Rope = {
++      id: arrow.id,
++      a,
++      b,
++      ra,
++      rb,
++      length: Math.hypot(last[0] - first[0], last[1] - first[1]),
++      impulse: 0,
++    };
++    if (a !== b) {
++      this.world.ropes.push(rope);
++    }
++    this.ties.set(arrow.id, {
++      signature,
++      rope,
++      tails,
++      points: points.map(([x, y]) =>
++        pointFrom<LocalPoint>(x - first[0], y - first[1]),
++      ),
++      roundness: arrow.roundness,
++      version: arrow.version,
++    });
++  }
++
++  private untie(id: string) {
++    const tie = this.ties.get(id);
++    if (tie) {
++      tie.tails.forEach((body) => this.world.remove(body));
++      this.world.ropes = this.world.ropes.filter((rope) => rope !== tie.rope);
++      this.ties.delete(id);
++    }
++  }
++
++  // --- world -> drawing --------------------------------------------------------------
++
++  private writeDrawing() {
++    let changed = false;
++    const put = (
++      element: ExcalidrawElement,
++      updates: Partial<ExcalidrawArrowElement>,
++    ) => {
++      const { version } = element;
++      mutateElement(element, updates, false);
++      changed = changed || element.version !== version;
++    };
++
++    for (const piece of this.pieces.values()) {
++      const [body] = piece.bodies;
++      if (!body || body.held || body.pinned) {
++        continue;
++      }
++      for (const member of piece.members) {
++        const element = this.elements.get(member.id);
++        if (!element) {
++          continue;
++        }
++        const [x, y] = pointOf(body, member.offset);
++        put(element, {
++          x: x + member.corner[0],
++          y: y + member.corner[1],
++          angle: normalize(member.angle + body.angle),
++        });
++        member.last = [element.x, element.y];
++        member.lastAngle = element.angle;
++      }
++    }
++
++    for (const [id, tie] of this.ties) {
++      const arrow = this.elements.get(id);
++      const { a, b, ra, rb, length } = tie.rope;
++      if (!arrow || !isArrowElement(arrow) || !a || !b) {
++        continue;
++      }
++      if (isElbowArrow(arrow)) {
++        for (const binding of [arrow.startBinding, arrow.endBinding]) {
++          const target = binding && this.elements.get(binding.elementId);
++          target && updateBoundElements(target, this.elements);
++        }
++        tie.version = arrow.version;
++        continue;
++      }
++      const [ax, ay] = pointOf(a, ra);
++      const [bx, by] = pointOf(b, rb);
++      const [dx, dy] = [bx - ax, by - ay];
++      let points: LocalPoint[];
++      let { roundness } = tie;
++      if (tie.points.length > 2) {
++        // keep the bends: turn and stretch the arrow as one shape
++        const [ex, ey] = tie.points[tie.points.length - 1];
++        const square = ex * ex + ey * ey || 1;
++        const c = (dx * ex + dy * ey) / square;
++        const s = (dy * ex - dx * ey) / square;
++        points = tie.points.map(([x, y]) =>
++          pointFrom<LocalPoint>(x * c - y * s, x * s + y * c),
++        );
++      } else {
++        points = [pointFrom(0, 0), pointFrom(dx, dy)];
++        const distance = Math.hypot(dx, dy) || 1;
++        const sag = Math.sqrt(Math.max(0, length ** 2 - distance ** 2)) / 2;
++        if (sag > 3 && a !== b) {
++          // a slack rope hangs down, and to the side when its ends are above each other
++          const steep = Math.abs(dy) / distance;
++          const side = dx < 0 ? -1 : 1;
++          points.splice(
++            1,
++            0,
++            pointFrom(
++              dx / 2 + side * steep * sag * 0.7,
++              dy / 2 + (1 - steep * 0.8) * sag,
++            ),
++          );
++          roundness = { type: ROUNDNESS.PROPORTIONAL_RADIUS };
++        }
++      }
++      put(arrow, { x: ax, y: ay, angle: 0 as Radians, points, roundness });
++      tie.version = arrow.version;
++      const label = getBoundTextElement(arrow, this.elements);
++      if (label) {
++        put(
++          label,
++          LinearElementEditor.getBoundTextElementPosition(
++            arrow,
++            label,
++            this.elements,
++          ),
++        );
++      }
++    }
++    return changed;
++  }
++}
+diff --git a/packages/excalidraw/gravity/physics.ts b/packages/excalidraw/gravity/physics.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..93da86830fba1201dd68ee8dcd1238eea3943c9f
+--- /dev/null
++++ b/packages/excalidraw/gravity/physics.ts
+@@ -0,0 +1,502 @@
++/**
++ * A small 2D rigid-body engine: convex shapes, stacking, friction, ropes.
++ * Sequential impulses with warm starting. Lengths in scene units, y points down.
++ * It knows nothing about Excalidraw, has no dependencies and uses no randomness.
++ */
++
++export type Vec = [x: number, y: number];
++
++export type Body = {
++  id: string;
++  x: number;
++  y: number;
++  angle: number;
++  vx: number;
++  vy: number;
++  va: number;
++  /** corners relative to the centre of mass, clockwise on screen */
++  shape: Vec[];
++  invMass: number;
++  invInertia: number;
++  /** true while something else (the pointer) decides where the body is */
++  held: boolean;
++  /** never moves */
++  pinned: boolean;
++  still: number;
++};
++
++export type Rope = {
++  id: string;
++  /** null: the end hangs free */
++  a: Body | null;
++  b: Body | null;
++  /** where the rope is tied, relative to the body */
++  ra: Vec;
++  rb: Vec;
++  length: number;
++  impulse: number;
++};
++
++export type Bounds = { left: number; right: number; bottom: number };
++
++type Contact = {
++  key: string;
++  a: Body;
++  b: Body | null;
++  x: number;
++  y: number;
++  /** unit vector from a to b */
++  nx: number;
++  ny: number;
++  depth: number;
++  pn: number;
++  pt: number;
++};
++
++const GRAVITY = 2200;
++const STEP = 1 / 120;
++const ITERATIONS = 14;
++const FRICTION = 0.55;
++const SLOP = 0.4;
++const BIAS = 0.18;
++const MAX_SPEED = 4200;
++const DENSITY = 0.001;
++
++const cross = (ax: number, ay: number, bx: number, by: number) =>
++  ax * by - ay * bx;
++
++const rotate = ([x, y]: Vec, angle: number): Vec => {
++  const c = Math.cos(angle);
++  const s = Math.sin(angle);
++  return [x * c - y * s, x * s + y * c];
++};
++
++export const convexHull = (points: Vec[]): Vec[] => {
++  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
++  const half = (input: Vec[]) => {
++    const out: Vec[] = [];
++    for (const p of input) {
++      while (
++        out.length > 1 &&
++        cross(
++          out[out.length - 1][0] - out[out.length - 2][0],
++          out[out.length - 1][1] - out[out.length - 2][1],
++          p[0] - out[out.length - 1][0],
++          p[1] - out[out.length - 1][1],
++        ) <= 1e-6
++      ) {
++        out.pop();
++      }
++      out.push(p);
++    }
++    out.pop();
++    return out;
++  };
++  return [...half(sorted), ...half(sorted.reverse())];
++};
++
++/** a body from corner points in scene coordinates; null if they enclose nothing */
++export const createBody = (
++  id: string,
++  corners: Vec[],
++  pinned: boolean,
++): Body | null => {
++  const hull = convexHull(corners);
++  if (hull.length < 3) {
++    return null;
++  }
++  let area = 0;
++  let cx = 0;
++  let cy = 0;
++  const [ox, oy] = hull[0];
++  for (let i = 1; i < hull.length - 1; i++) {
++    const ax = hull[i][0] - ox;
++    const ay = hull[i][1] - oy;
++    const bx = hull[i + 1][0] - ox;
++    const by = hull[i + 1][1] - oy;
++    const t = cross(ax, ay, bx, by) / 2;
++    area += t;
++    cx += (t * (ax + bx)) / 3;
++    cy += (t * (ay + by)) / 3;
++  }
++  if (area < 1) {
++    return null;
++  }
++  const x = ox + cx / area;
++  const y = oy + cy / area;
++  const shape = hull.map(([px, py]): Vec => [px - x, py - y]);
++  let inertia = 0;
++  shape.forEach(([ax, ay], i) => {
++    const [bx, by] = shape[(i + 1) % shape.length];
++    inertia +=
++      (cross(ax, ay, bx, by) *
++        (ax * ax + ay * ay + ax * bx + ay * by + bx * bx + by * by)) /
++      12;
++  });
++  const still = { vx: 0, vy: 0, va: 0, still: 0 };
++  return {
++    id,
++    x,
++    y,
++    angle: 0,
++    ...still,
++    shape,
++    invMass: pinned ? 0 : 1 / (area * DENSITY),
++    invInertia: pinned ? 0 : 1 / (inertia * DENSITY),
++    held: false,
++    pinned,
++  };
++};
++
++export const cornersOf = (body: Body): Vec[] =>
++  body.shape.map((p) => {
++    const [x, y] = rotate(p, body.angle);
++    return [x + body.x, y + body.y];
++  });
++
++/** where a point tied to the body is now */
++export const pointOf = (body: Body, local: Vec): Vec => {
++  const [x, y] = rotate(local, body.angle);
++  return [x + body.x, y + body.y];
++};
++
++const mass = (b: Body) => (b.held ? 0 : b.invMass);
++const inertia = (b: Body) => (b.held ? 0 : b.invInertia);
++
++const push = (b: Body, rx: number, ry: number, px: number, py: number) => {
++  b.vx += px * mass(b);
++  b.vy += py * mass(b);
++  b.va += cross(rx, ry, px, py) * inertia(b);
++};
++
++/** the edge of `p` that separates the two best */
++const bestEdge = (p: Vec[], q: Vec[]) => {
++  let best = { depth: -Infinity, index: 0, nx: 0, ny: 0 };
++  for (let i = 0; i < p.length; i++) {
++    const [ax, ay] = p[i];
++    const [bx, by] = p[(i + 1) % p.length];
++    const length = Math.hypot(bx - ax, by - ay) || 1;
++    const nx = (by - ay) / length;
++    const ny = -(bx - ax) / length;
++    let min = Infinity;
++    for (const [x, y] of q) {
++      min = Math.min(min, (x - ax) * nx + (y - ay) * ny);
++    }
++    if (min > best.depth) {
++      best = { depth: min, index: i, nx, ny };
++    }
++    if (min > 0) {
++      break;
++    }
++  }
++  return best;
++};
++
++const collide = (a: Body, b: Body, ca: Vec[], cb: Vec[]): Contact[] => {
++  const ea = bestEdge(ca, cb);
++  if (ea.depth > 0) {
++    return [];
++  }
++  const eb = bestEdge(cb, ca);
++  if (eb.depth > 0) {
++    return [];
++  }
++  // prefer a's edge unless b's is clearly better: keeps resting contacts stable
++  const flip = eb.depth > ea.depth + 0.5;
++  const [edge, ref, inc] = flip ? [eb, cb, ca] : [ea, ca, cb];
++  let incident = 0;
++  let min = Infinity;
++  for (let i = 0; i < inc.length; i++) {
++    const [ax, ay] = inc[i];
++    const [bx, by] = inc[(i + 1) % inc.length];
++    const length = Math.hypot(bx - ax, by - ay) || 1;
++    const dot = ((by - ay) * edge.nx - (bx - ax) * edge.ny) / length;
++    if (dot < min) {
++      min = dot;
++      incident = i;
++    }
++  }
++  const [r1, r2] = [ref[edge.index], ref[(edge.index + 1) % ref.length]];
++  const length = Math.hypot(r2[0] - r1[0], r2[1] - r1[1]) || 1;
++  const tx = (r2[0] - r1[0]) / length;
++  const ty = (r2[1] - r1[1]) / length;
++  let [p1, p2] = [inc[incident], inc[(incident + 1) % inc.length]];
++  const along = (p: Vec) => (p[0] - r1[0]) * tx + (p[1] - r1[1]) * ty;
++  const clip = (limit: number, sign: number) => {
++    const d1 = (along(p1) - limit) * sign;
++    const d2 = (along(p2) - limit) * sign;
++    if (d1 < 0 && d2 < 0) {
++      return false;
++    }
++    if (d1 < 0 || d2 < 0) {
++      const t = d1 / (d1 - d2);
++      const p: Vec = [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t];
++      if (d1 < 0) {
++        p1 = p;
++      } else {
++        p2 = p;
++      }
++    }
++    return true;
++  };
++  if (!clip(0, 1) || !clip(length, -1)) {
++    return [];
++  }
++  const sign = flip ? -1 : 1;
++  return [p1, p2].flatMap((p, i) => {
++    const depth = (p[0] - r1[0]) * edge.nx + (p[1] - r1[1]) * edge.ny;
++    return depth > 0
++      ? []
++      : [
++          {
++            key: `${a.id}|${b.id}|${flip ? 1 : 0}|${
++              edge.index
++            }|${incident}|${i}`,
++            a,
++            b,
++            x: p[0],
++            y: p[1],
++            nx: edge.nx * sign,
++            ny: edge.ny * sign,
++            depth: -depth,
++            pn: 0,
++            pt: 0,
++          },
++        ];
++  });
++};
++
++export class World {
++  bodies: Body[] = [];
++  ropes: Rope[] = [];
++  bounds: Bounds = { left: -Infinity, right: Infinity, bottom: Infinity };
++  /** pairs that overlap from the start pass through each other until they part */
++  private ghosts = new Set<string>();
++  private previous = new Map<string, Contact>();
++  private rest = 0;
++
++  add(body: Body) {
++    const corners = cornersOf(body);
++    for (const other of this.bodies) {
++      const contacts = collide(other, body, cornersOf(other), corners);
++      if (contacts.some((contact) => contact.depth > 4)) {
++        this.ghosts.add(`${other.id}|${body.id}`);
++      }
++    }
++    this.bodies.push(body);
++  }
++
++  remove(body: Body) {
++    this.bodies = this.bodies.filter((b) => b !== body);
++    for (const rope of this.ropes) {
++      rope.a = rope.a === body ? null : rope.a;
++      rope.b = rope.b === body ? null : rope.b;
++    }
++    this.wake();
++  }
++
++  wake() {
++    this.bodies.forEach((body) => (body.still = 0));
++  }
++
++  /** true once nothing has moved for a while */
++  get asleep() {
++    return this.bodies.every((b) => b.pinned || (!b.held && b.still > 0.8));
++  }
++
++  /** advances by real time, in fixed steps */
++  advance(seconds: number) {
++    this.rest = Math.min(this.rest + seconds, STEP * 6);
++    while (this.rest >= STEP) {
++      this.rest -= STEP;
++      this.step();
++    }
++  }
++
++  private contacts() {
++    const contacts: Contact[] = [];
++    const corners = this.bodies.map(cornersOf);
++    const boxes = corners.map((c) => {
++      const xs = c.map((p) => p[0]);
++      const ys = c.map((p) => p[1]);
++      return [
++        Math.min(...xs),
++        Math.min(...ys),
++        Math.max(...xs),
++        Math.max(...ys),
++      ];
++    });
++    this.bodies.forEach((a, i) => {
++      for (let j = i + 1; j < this.bodies.length; j++) {
++        const b = this.bodies[j];
++        const [p, q] = [boxes[i], boxes[j]];
++        const apart = p[0] > q[2] || q[0] > p[2] || p[1] > q[3] || q[1] > p[3];
++        const pair = `${a.id}|${b.id}`;
++        const found =
++          apart || (a.pinned && b.pinned)
++            ? []
++            : collide(a, b, corners[i], corners[j]);
++        if (!found.length) {
++          this.ghosts.delete(pair);
++        } else if (!this.ghosts.has(pair)) {
++          contacts.push(...found);
++        }
++      }
++      if (a.pinned) {
++        return;
++      }
++      const { left, right, bottom } = this.bounds;
++      corners[i].forEach(([x, y], k) => {
++        const wall = (nx: number, ny: number, depth: number, name: string) =>
++          depth > 0 &&
++          contacts.push({
++            key: `${a.id}|${name}|${k}`,
++            a,
++            b: null,
++            x,
++            y,
++            nx,
++            ny,
++            depth,
++            pn: 0,
++            pt: 0,
++          });
++        wall(0, 1, y - bottom, "floor");
++        wall(-1, 0, left - x, "left");
++        wall(1, 0, x - right, "right");
++      });
++    });
++    return contacts;
++  }
++
++  private step() {
++    for (const b of this.bodies) {
++      if (!b.pinned && !b.held) {
++        b.vy += GRAVITY * STEP;
++        b.vx *= 0.9995;
++        b.va *= 0.998;
++      }
++    }
++
++    const contacts = this.contacts().map((c) => {
++      const old = this.previous.get(c.key);
++      const { a, b, nx, ny } = c;
++      const [rax, ray] = [c.x - a.x, c.y - a.y];
++      const [rbx, rby] = b ? [c.x - b.x, c.y - b.y] : [0, 0];
++      const along = (x: number, y: number) =>
++        mass(a) +
++        (b ? mass(b) : 0) +
++        cross(rax, ray, x, y) ** 2 * inertia(a) +
++        (b ? cross(rbx, rby, x, y) ** 2 * inertia(b) : 0);
++      const kn = along(nx, ny);
++      const kt = along(-ny, nx);
++      if (old) {
++        c.pn = old.pn;
++        c.pt = old.pt;
++        const px = nx * c.pn - ny * c.pt;
++        const py = ny * c.pn + nx * c.pt;
++        push(a, rax, ray, -px, -py);
++        b && push(b, rbx, rby, px, py);
++      }
++      return { c, rax, ray, rbx, rby, kn, kt };
++    });
++
++    const ropes = this.ropes.flatMap((rope) => {
++      const { a, b } = rope;
++      if (!a || !b) {
++        return [];
++      }
++      const [ax, ay] = pointOf(a, rope.ra);
++      const [bx, by] = pointOf(b, rope.rb);
++      const distance = Math.hypot(bx - ax, by - ay);
++      if (distance < rope.length || distance < 1e-6) {
++        rope.impulse = 0;
++        return [];
++      }
++      const nx = (bx - ax) / distance;
++      const ny = (by - ay) / distance;
++      const [rax, ray, rbx, rby] = [ax - a.x, ay - a.y, bx - b.x, by - b.y];
++      const k =
++        mass(a) +
++        mass(b) +
++        cross(rax, ray, nx, ny) ** 2 * inertia(a) +
++        cross(rbx, rby, nx, ny) ** 2 * inertia(b);
++      push(a, rax, ray, nx * rope.impulse, ny * rope.impulse);
++      push(b, rbx, rby, -nx * rope.impulse, -ny * rope.impulse);
++      return k
++        ? [
++            {
++              rope,
++              a,
++              b,
++              nx,
++              ny,
++              rax,
++              ray,
++              rbx,
++              rby,
++              k,
++              over: distance - rope.length,
++            },
++          ]
++        : [];
++    });
++
++    for (let i = 0; i < ITERATIONS; i++) {
++      for (const r of ropes) {
++        const { a, b, nx, ny } = r;
++        const speed =
++          (b.vx - b.va * r.rby - a.vx + a.va * r.ray) * nx +
++          (b.vy + b.va * r.rbx - a.vy - a.va * r.rax) * ny;
++        const wanted = (speed + (r.over * 0.15) / STEP) / r.k;
++        const total = Math.max(0, r.rope.impulse + wanted);
++        const p = total - r.rope.impulse;
++        r.rope.impulse = total;
++        push(a, r.rax, r.ray, nx * p, ny * p);
++        push(b, r.rbx, r.rby, -nx * p, -ny * p);
++      }
++      for (const { c, rax, ray, rbx, rby, kn, kt } of contacts) {
++        const { a, b, nx, ny } = c;
++        if (!kn) {
++          continue;
++        }
++        const relative = (x: number, y: number) =>
++          ((b ? b.vx - b.va * rby : 0) - a.vx + a.va * ray) * x +
++          ((b ? b.vy + b.va * rbx : 0) - a.vy - a.va * rax) * y;
++        const bias = Math.min((BIAS / STEP) * Math.max(0, c.depth - SLOP), 900);
++        const pn = Math.max(0, c.pn + (bias - relative(nx, ny)) / kn);
++        let p = pn - c.pn;
++        c.pn = pn;
++        push(a, rax, ray, -nx * p, -ny * p);
++        b && push(b, rbx, rby, nx * p, ny * p);
++
++        const limit = FRICTION * c.pn;
++        const pt = Math.max(
++          -limit,
++          Math.min(limit, c.pt - relative(-ny, nx) / (kt || 1)),
++        );
++        p = pt - c.pt;
++        c.pt = pt;
++        push(a, rax, ray, ny * p, -nx * p);
++        b && push(b, rbx, rby, -ny * p, nx * p);
++      }
++    }
++    this.previous = new Map(contacts.map(({ c }) => [c.key, c]));
++
++    for (const b of this.bodies) {
++      if (b.pinned || b.held) {
++        continue;
++      }
++      const speed = Math.hypot(b.vx, b.vy);
++      if (speed > MAX_SPEED) {
++        b.vx *= MAX_SPEED / speed;
++        b.vy *= MAX_SPEED / speed;
++      }
++      b.va = Math.max(-25, Math.min(25, b.va));
++      b.x += b.vx * STEP;
++      b.y += b.vy * STEP;
++      b.angle += b.va * STEP;
++      b.still = speed < 14 && Math.abs(b.va) < 0.12 ? b.still + STEP : 0;
++    }
++  }
++}
+diff --git a/packages/excalidraw/keys.ts b/packages/excalidraw/keys.ts
+index 2088f89d6b6e1fa9f40036fae37b5771cfca535c..d9321e63b2e5ede932af9965bb6ca8c8e44fa840 100644
+--- a/packages/excalidraw/keys.ts
++++ b/packages/excalidraw/keys.ts
+@@ -24,6 +24,7 @@ export const CODES = {
+   Y: "KeyY",
+   R: "KeyR",
+   S: "KeyS",
++  G: "KeyG",
+ } as const;
+ 
+ export const KEYS = {
+diff --git a/packages/excalidraw/locales/en.json b/packages/excalidraw/locales/en.json
+index f14b797055cb82462fe84e37b1473c260cbce3cb..add0704de42800a26b6abd7f4f4a93f25590c1b4 100644
+--- a/packages/excalidraw/locales/en.json
++++ b/packages/excalidraw/locales/en.json
+@@ -96,6 +96,8 @@
+     "ungroup": "Ungroup selection",
+     "collaborators": "Collaborators",
+     "toggleGrid": "Toggle grid",
++    "gravity": "Gravity",
++    "gravityHint": "Gravity on. Throw shapes, erase arrows, lock a shape to pin it.",
+     "addToLibrary": "Add to library",
+     "removeFromLibrary": "Remove from library",
+     "libraryLoadingMessage": "Loading library…",
+diff --git a/packages/excalidraw/types.ts b/packages/excalidraw/types.ts
+index 0562736cd0070a8188b1c1788a149cbe24f6145f..1259050efbece492a7a1044278faf5a09179b972 100644
+--- a/packages/excalidraw/types.ts
++++ b/packages/excalidraw/types.ts
+@@ -400,6 +400,7 @@ export interface AppState {
+     y: number;
+   } | null;
+   objectsSnapModeEnabled: boolean;
++  gravityEnabled?: boolean;
+   /** the user's socket id & username who is being followed on the canvas */
+   userToFollow: UserToFollow | null;
+   /** the socket ids of the users following the current user */
+@@ -687,6 +688,7 @@ export type AppClassProperties = {
+   getName: App["getName"];
+   dismissLinearEditor: App["dismissLinearEditor"];
+   flowChartCreator: App["flowChartCreator"];
++  gravity: App["gravity"];
+   getEffectiveGridSize: App["getEffectiveGridSize"];
+   setPlugins: App["setPlugins"];
+   plugins: App["plugins"];
