@@ -11,7 +11,7 @@
 
 Turn on gravity in [Excalidraw](https://github.com/excalidraw/excalidraw) **v0.18.1** and the diagram behaves like real things: shapes fall and stack, arrows hang like ropes, and erasing one dependency brings down whatever was hanging from it. Undo puts it back. Nobody asked for this one.
 
-**Try it without installing anything:** [download excalidraw-gravity.html](https://github.com/modjolt/modjolt/releases/download/gravity-demo-1/excalidraw-gravity.html) (8 MB) and open it. It works offline.
+**Try it without installing anything:** [download excalidraw-gravity.html](https://github.com/modjolt/modjolt/releases/download/gravity-demo-2/excalidraw-gravity.html) (8 MB) and open it. It works offline. You can open your own diagram in it and record the fall as a video; nothing is uploaded.
 
 ## Install
 
