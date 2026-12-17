@@ -13,6 +13,8 @@ Turn on gravity in [Excalidraw](https://github.com/excalidraw/excalidraw) **v0.1
 
 **Try it without installing anything:** [download excalidraw-gravity.html](https://github.com/modjolt/modjolt/releases/download/gravity-demo-2/excalidraw-gravity.html) (8 MB) and open it. It works offline. You can open your own diagram in it and record the fall as a video; nothing is uploaded.
 
+**Discussed in** [excalidraw #13065](https://github.com/excalidraw/excalidraw/discussions/13065).
+
 ## Install
 
 **1.** Once, in Claude Code:
