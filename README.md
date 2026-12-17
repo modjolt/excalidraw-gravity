@@ -13,6 +13,8 @@ Turn on gravity in [Excalidraw](https://github.com/excalidraw/excalidraw) **v0.1
 
 Press **Turn on gravity**, then erase the arrow above payments.
 
+Not smooth in your browser? [Tell us](https://github.com/modjolt/modjolt/issues/14), it takes two minutes.
+
 To keep a copy, [download excalidraw-gravity.html](https://github.com/modjolt/modjolt/releases/download/gravity-demo-2/excalidraw-gravity.html) (8 MB) and open it. It works offline. You can open your own diagram in it and record the fall as a video; nothing is uploaded.
 
 **Discussed in** [excalidraw #13065](https://github.com/excalidraw/excalidraw/discussions/13065).
