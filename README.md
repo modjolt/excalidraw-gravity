@@ -5,7 +5,7 @@
 
 **Official ModJolt mod.** Not endorsed by the Excalidraw project.
 
-**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Linux is not recorded.
+**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Not tried on Linux yet.
 
 ![An Excalidraw architecture diagram with gravity on: erasing one arrow drops payments, which drags down the services tied to it; then a tower of boxes topples when its small red block is erased, and undo puts it back](images/gravity.gif)
 
