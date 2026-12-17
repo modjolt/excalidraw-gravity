@@ -43,7 +43,11 @@ Right-click the canvas and choose **Gravity**, or press Alt+G (Option+G on a Mac
 
 It is off until you turn it on, and it is not available during live collaboration or in view mode. Shapes are treated as convex, so an unlocked bowl is solid. Elbow arrows hold like ropes but keep their right angles. Frames, and what is inside them, stay put.
 
-The physics engine is one file with no dependencies. Excalidraw's own tests: 919 of 920 pass. The one that fails compares the exact list of items in the canvas menu, which now has one more.
+**How it works.** The physics is [one file of 502 lines](https://github.com/modjolt/excalidraw-gravity/blob/05d0b8a8da6f21a7741f84b7de115ea212e0641e/gravity/patch.diff) with no dependencies: convex polygons, separating-axis collision with contact clipping, and a sequential-impulse solver with warm starting at 120 steps a second. A rope is a distance limit that only pulls. Shapes that already overlap when gravity is switched on pass through each other until they part, so a nested diagram doesn't explode. It uses no randomness.
+
+**Tried in** Chrome on a Mac, and in WebKit, Safari's engine, at desktop and phone size.
+
+Excalidraw's own tests: 919 of 920 pass. The one that fails compares the exact list of items in the canvas menu, which now has one more.
 
 **Create.** Ask Claude to extend this mod and keep these checks. That stays on your machine until you share it.
 
