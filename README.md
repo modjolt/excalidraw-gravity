@@ -5,8 +5,6 @@
 
 **Official ModJolt mod.** Not endorsed by the Excalidraw project.
 
-**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Not tried on Linux yet.
-
 ![An Excalidraw architecture diagram with gravity on: erasing one arrow drops payments, which drags down the services tied to it; then a tower of boxes topples when its small red block is erased, and undo puts it back](images/gravity.gif)
 
 Turn on gravity in [Excalidraw](https://github.com/excalidraw/excalidraw) **v0.18.1** and the diagram behaves like real things: shapes fall and stack, arrows hang like ropes, and erasing one dependency brings down whatever was hanging from it. Undo puts it back. Nobody asked for this one.
@@ -16,6 +14,8 @@ Turn on gravity in [Excalidraw](https://github.com/excalidraw/excalidraw) **v0.1
 **Discussed in** [excalidraw #13065](https://github.com/excalidraw/excalidraw/discussions/13065).
 
 ## Install
+
+**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. Not tried on Linux yet.
 
 **1.** Once, in Claude Code:
 
